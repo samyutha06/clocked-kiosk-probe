@@ -14,12 +14,12 @@
 <form id="setup">Test setup: dashboard address <input id="addr" placeholder="192.168.1.20:5310"> <button>Connect</button> <span id="conn"></span></form>
 <script>
  const $ = (id) => document.getElementById(id);
- let heard = false, shown = "";
+ let heard = false, shown = "", trying = 0;
  $("note").hidden = location.hash !== "#off";
  addEventListener("message", (e) => {
    if (e.source !== window || e.data?.from !== "clocked-ext") return;
    const s = e.data.state; heard = true;
-   $("conn").textContent = (s.connected ? "Connected" : s.server ? "Can't reach " + s.server : "Not connected") + " (extension " + s.version + ")";
+   if (Date.now() > trying) $("conn").textContent = (s.connected ? "Connected" : s.server ? "Can't reach " + s.server : "Not connected") + " (extension " + s.version + ")";
    $("msg").textContent = !s.connected ? "Not connected to the dashboard, so everything is blocked." : s.items.length ? "" : "Nothing is available right now.";
    const key = JSON.stringify(s.items); if (key === shown) return; shown = key;
    $("tiles").replaceChildren(...s.items.map((i) => {
@@ -29,5 +29,13 @@
    }));
  });
  setTimeout(() => { if (!heard) $("msg").textContent = "The new extension isn't running yet. Restart the Chromebook."; }, 6000);
- $("setup").onsubmit = (e) => { e.preventDefault(); postMessage({ from: "clocked-page", server: $("addr").value.trim() }, location.origin); };
+ $("setup").onsubmit = (e) => {
+   e.preventDefault();
+   // Accept "http://192.168.1.20:5310/", spaces, or a missing port.
+   const m = $("addr").value.replace(/\s|^\s*https?:\/\//gi, "").match(/^(\d{1,3}(?:\.\d{1,3}){3}|localhost)(?::(\d+))?\/?$/);
+   if (!m) { trying = Date.now() + 4000; $("conn").textContent = "That address doesn't look right. It should look like 192.168.1.20:5310"; return; }
+   const server = m[1] + ":" + (m[2] || 5310);
+   $("addr").value = server; trying = Date.now() + 1500; $("conn").textContent = "Trying " + server + "...";
+   postMessage({ from: "clocked-page", server }, location.origin);
+ };
 </script></body></html>
