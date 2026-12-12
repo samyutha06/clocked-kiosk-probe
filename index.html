@@ -5,22 +5,38 @@
  #tiles a{display:block;padding:28px 18px;border-radius:14px;background:#e8f0fb;color:#0b2545;text-decoration:none;font-weight:600;font-size:18px}
  #tiles small{display:block;font-weight:400;margin-top:6px;color:#456}
  #note{background:#fff3cd;padding:12px;border-radius:8px}
- #setup{margin-top:48px;border-top:1px solid #ccd;padding-top:16px;color:#456}
- input,button{font:inherit;padding:6px 10px}
+ #setup{background:#f3f5f9;border:2px solid #0b2545;border-radius:14px;padding:20px;margin:0 0 28px;font-size:18px}
+ #setup.ok{border:0;background:none;padding:0;margin:40px 0 0;color:#456;font-size:14px}
+ #setup.ok .row{display:none}
+ #conn{display:block;font-size:26px;font-weight:700;margin-top:14px}
+ .ok #conn{font-size:14px;font-weight:400}
+ input,button{font:inherit;padding:8px 12px}
 </style></head><body>
+<form id="setup"><div class="row">Dashboard address <input id="addr" value="" placeholder="192.168.1.20"> <button>Connect</button></div>
+<span id="conn">Waiting for the CLocked extension...</span><small>Page 3</small></form>
 <h1>What you can open now</h1>
 <p id="note" hidden>That page was turned off, so you're back home.</p>
-<div id="tiles"></div><p id="msg">Waiting for the CLocked extension...</p>
-<form id="setup">Test setup: dashboard address <input id="addr" placeholder="192.168.1.20:5310"> <button>Connect</button> <span id="conn"></span></form>
+<div id="tiles"></div><p id="msg"></p>
 <script>
- const $ = (id) => document.getElementById(id);
- let heard = false, shown = "", trying = 0;
+ const $ = (id) => document.getElementById(id), say = (t) => ($("conn").textContent = t);
+ let last = null, shown = "", clicked = 0, want = "";
  $("note").hidden = location.hash !== "#off";
+
+ function status() {
+   const age = Date.now() - clicked;
+   if (!last) return say("The CLocked extension isn't answering. Restart the Chromebook.");
+   if (last.connected) return say("Connected to " + last.server + " (extension " + last.version + ")");
+   if (clicked && last.server !== want) return say(age < 8000 ? "Button clicked. Saving " + want + "..." : "Problem A: the extension did not save the address.");
+   if (clicked && age < 8000) return say("Address saved. Trying to reach " + want + "...");
+   if (last.server) return say("Problem B: can't reach " + last.server + " over this Wi-Fi.");
+   say("Type the address and click Connect.");
+ }
  addEventListener("message", (e) => {
    if (e.source !== window || e.data?.from !== "clocked-ext") return;
-   const s = e.data.state; heard = true;
-   if (Date.now() > trying) $("conn").textContent = (s.connected ? "Connected" : s.server ? "Can't reach " + s.server : "Not connected") + " (extension " + s.version + ")";
-   $("msg").textContent = !s.connected ? "Not connected to the dashboard, so everything is blocked." : s.items.length ? "" : "Nothing is available right now.";
+   const s = last = e.data.state;
+   $("setup").className = s.connected ? "ok" : "";
+   $("msg").textContent = !s.connected ? "Everything is blocked until this is connected." : s.items.length ? "" : "Nothing is available right now.";
+   status();
    const key = JSON.stringify(s.items); if (key === shown) return; shown = key;
    $("tiles").replaceChildren(...s.items.map((i) => {
      const a = document.createElement("a"), k = document.createElement("small");
@@ -28,14 +44,14 @@
      k.textContent = { video: "One video", page: "One page", site: "Website" }[i.type]; a.append(k); return a;
    }));
  });
- setTimeout(() => { if (!heard) $("msg").textContent = "The new extension isn't running yet. Restart the Chromebook."; }, 6000);
+ setTimeout(() => { if (!last) status(); }, 8000);
  $("setup").onsubmit = (e) => {
    e.preventDefault();
    // Accept "http://192.168.1.20:5310/", spaces, or a missing port.
    const m = $("addr").value.replace(/\s|^\s*https?:\/\//gi, "").match(/^(\d{1,3}(?:\.\d{1,3}){3}|localhost)(?::(\d+))?\/?$/);
-   if (!m) { trying = Date.now() + 4000; $("conn").textContent = "That address doesn't look right. It should look like 192.168.1.20:5310"; return; }
-   const server = m[1] + ":" + (m[2] || 5310);
-   $("addr").value = server; trying = Date.now() + 1500; $("conn").textContent = "Trying " + server + "...";
-   postMessage({ from: "clocked-page", server }, location.origin);
+   if (!m) return say("That address doesn't look right. It should look like 192.168.1.20");
+   want = m[1] + ":" + (m[2] || 5310); clicked = Date.now();
+   $("addr").value = want; status();
+   postMessage({ from: "clocked-page", server: want }, location.origin);
  };
 </script></body></html>
