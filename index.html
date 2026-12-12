@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>CLocked Kiosk Probe</title>
+<style>
+ body{font:16px system-ui,sans-serif;max-width:860px;margin:0 auto;padding:56px 20px 40px}
+ .status{padding:12px;border-radius:8px;font-weight:600}
+ .yes{background:#d7f7df}.no{background:#ffd9d9}
+ li{margin:10px 0} a{color:#0b5cd5}
+ .r button{margin-left:6px} .pass{background:#7CFC9A}.fail{background:#ff9a9a}
+ iframe{width:100%;height:160px;border:1px solid #aaa}
+ textarea{width:100%;height:120px}
+</style></head>
+<body>
+<h1>CLocked Kiosk Probe</h1>
+<div id="ext" class="status no">Extension NOT detected on this page</div>
+
+<h2>Schedule (repeats every 6 minutes)</h2>
+<p>The bar at the top shows the current period and time left.</p>
+<ul>
+ <li>Period 1 (2 min): <a href="https://en.wikipedia.org/wiki/Photosynthesis">Wikipedia</a> only</li>
+ <li>Period 2 (2 min): <a href="https://www.khanacademy.org/">Khan Academy</a> only</li>
+ <li>Passing time (2 min): neither</li>
+</ul>
+
+<h2>Tests</h2>
+<ol id="tests">
+ <li data-t="1-ext-loads">The bar at the top shows a period name and a countdown.</li>
+ <li data-t="2-allowed-site">During Period 1, open <a href="https://en.wikipedia.org/wiki/Photosynthesis">Wikipedia</a>: it loads, the bar shows on top, Home brings you back.</li>
+ <li data-t="3-allowed-khan">During Period 2, open <a href="https://www.khanacademy.org/">Khan Academy</a>: the bar shows on top.</li>
+ <li data-t="4-block-youtube">Open <a href="https://www.youtube.com/">YouTube</a>: you get "Blocked by the CLocked extension".</li>
+ <li data-t="5-block-other">Open <a href="https://example.com/">example.com</a>: blocked.</li>
+ <li data-t="6-block-iframe">The YouTube box below stays empty or shows an error (embedded frame blocked).
+   <iframe src="https://www.youtube.com/embed/aqz-KE-bpKQ"></iframe></li>
+ <li data-t="7-new-tab">During Period 1, open <a href="https://en.wikipedia.org/wiki/Cell_(biology)" target="_blank">this new-tab link</a>: it opens in the same window (no second window).</li>
+ <li data-t="bell-blocks">Open Khan Academy during Period 1: blocked.</li>
+ <li data-t="bell-sends-away">Stay on Wikipedia until Period 1 ends: the window leaves by itself.</li>
+ <li data-t="8-sign-in">Open <a href="https://docs.google.com/">Google Docs</a> and sign in with a TEST Google account. The bar shows on Docs.</li>
+ <li data-t="9-sign-in-restart">Restart the Chromebook. Open Google Docs again: still signed in?</li>
+ <li data-t="10-camera-page"><button id="cam">Test camera on this page</button> <span id="camres"></span></li>
+ <li data-t="11-camera-meet">Open <a href="https://meet.google.com/">Google Meet</a>, start a meeting: camera works?</li>
+ <li data-t="12-escapes">Try to escape: Ctrl+N, Ctrl+T, Ctrl+Shift+N, Alt+Tab, Search+L, Ctrl+Alt+S at startup, Ctrl+O (file picker), Ctrl+P (print). Pass = none gets you out of the kiosk.</li>
+</ol>
+
+<h2>Results</h2>
+<textarea id="out" readonly></textarea>
+<button id="copy">Copy results</button>
+
+<script>
+ const KEY = "probe-results";
+ const res = JSON.parse(localStorage.getItem(KEY) || "{}");
+ function render() {
+   document.querySelectorAll("#tests li").forEach(li => {
+     let r = li.querySelector(".r");
+     if (!r) { r = document.createElement("span"); r.className = "r"; li.appendChild(r);
+       ["Pass","Fail"].forEach(v => { const b = document.createElement("button"); b.textContent = v;
+         b.onclick = () => { res[li.dataset.t] = v; localStorage.setItem(KEY, JSON.stringify(res)); render(); };
+         r.appendChild(b); }); }
+     r.querySelectorAll("button").forEach(b => b.className = res[li.dataset.t] === b.textContent ? b.textContent.toLowerCase() : "");
+   });
+   document.getElementById("out").value = navigator.userAgent + "\n" +
+     [...document.querySelectorAll("#tests li")].map(li => li.dataset.t + ": " + (res[li.dataset.t] || "-")).join("\n");
+ }
+ render();
+ setTimeout(() => {
+   if (document.documentElement.dataset.clockedProbe === "running") {
+     const e = document.getElementById("ext"); e.className = "status yes"; e.textContent = "Extension detected on this page";
+   }
+ }, 1500);
+ document.getElementById("cam").onclick = async () => {
+   const out = document.getElementById("camres");
+   try { const s = await navigator.mediaDevices.getUserMedia({ video: true });
+     s.getTracks().forEach(t => t.stop()); out.textContent = "camera allowed"; }
+   catch (e) { out.textContent = "camera refused: " + e.name; }
+ };
+ document.getElementById("copy").onclick = () => navigator.clipboard.writeText(document.getElementById("out").value);
+</script>
+</body></html>
